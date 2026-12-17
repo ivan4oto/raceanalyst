@@ -1,3 +1,4 @@
+import { gaitReport } from './metabolic'
 import { makeSections, aggregate, splits } from './sections'
 import { climbs, descents } from './hills'
 import { recordedLaps, sensorReport } from './sensors'
@@ -11,6 +12,7 @@ export function analyze(route: Route, altitude: boolean) {
     sensors: sensorReport(route),
     laps: recordedLaps(route, sections),
     sections,
+    gait: gaitReport(sections),
     stats: aggregate(sections, 0, route.distance),
     splits: splits(sections, route.distance),
     climbs: climbs(route.parts, sections),

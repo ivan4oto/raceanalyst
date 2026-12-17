@@ -30,10 +30,6 @@ export function customGap(pace: number, profile: GradeProfile | number) {
   return pace / (uphill + downhill + Math.max(0, 1 - u - d))
 }
 
-// A section array represents a fixed route. Reuse its slopes across chart
-// queries, laps, terrain filters and splits, even when a query clips a slope.
-const profiles = new WeakMap<readonly Section[], GradientSegment[]>()
-
 export class CustomGapCalculator implements GapCalculator {
   private readonly segments: GradientSegment[]
   private index: number
@@ -41,11 +37,7 @@ export class CustomGapCalculator implements GapCalculator {
   private seconds = 0
 
   constructor(sections: readonly Section[], start: number) {
-    let segments = profiles.get(sections)
-    if (!segments) {
-      segments = gradientSegments(sections)
-      profiles.set(sections, segments)
-    }
+    const segments = gradientSegments(sections)
     this.segments = segments
     let lo = 0,
       hi = segments.length

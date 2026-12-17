@@ -191,8 +191,6 @@ main[role='status'] {
 .analysis-controls {
   display: flex;
   align-items: center;
-}
-.analysis-controls {
   flex-shrink: 0;
   gap: 24px;
 }
@@ -203,12 +201,42 @@ main[role='status'] {
     gap: 10px;
   }
 }
+.weight,
 .alt {
   font-size: 14px;
   font-weight: 550;
   white-space: nowrap;
   gap: 7px;
   color: #435261;
+}
+.weight,
+.weight span {
+  display: flex;
+  align-items: center;
+}
+.weight span {
+  padding: 5px 9px;
+  border: 1px solid #cbd3da;
+  border-radius: 8px;
+  color: var(--muted);
+}
+.weight input {
+  width: 5ch;
+  border: 0;
+  padding: 0;
+  margin-right: 4px;
+  text-align: center;
+  color: var(--ink);
+  appearance: textfield;
+}
+.weight input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.weight span:has(:invalid) {
+  border-color: #c15b2b;
+}
+.weight small {
+  color: #a94220;
 }
 .alt label {
   gap: 10px;
@@ -264,7 +292,8 @@ main[role='status'] {
 }
 .metrics {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   padding: 21px 0;
 }
 .stat {
@@ -314,6 +343,10 @@ main[role='status'] {
   color: #8056de;
   background: #f1ebff;
 }
+.amber {
+  color: #d66b19;
+  background: #fff0e5;
+}
 .value {
   font: 800 clamp(25px, 2.15vw, 32px) / 1.2 var(--heading);
   margin-top: 7px;
@@ -360,6 +393,10 @@ main[role='status'] {
 }
 .chart-tabs {
   gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  white-space: nowrap;
 }
 .chart-tabs button {
   border-radius: 9px;
@@ -383,6 +420,7 @@ main[role='status'] {
   color: color-mix(in srgb, var(--tab) 88%, black);
 }
 .square {
+  flex-shrink: 0;
   border-radius: 9px;
   width: 33px;
   height: 33px;
@@ -397,6 +435,9 @@ main[role='status'] {
   flex: 1;
   min-height: 0;
   padding: 49px 34px 46px 79px;
+}
+.graph.metabolic {
+  padding-left: 88px;
 }
 .plot {
   height: 100%;
@@ -501,12 +542,17 @@ main[role='status'] {
 .readings {
   margin: 0 22px;
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   border-top: 1px solid var(--line);
   padding: 16px 0 17px;
 }
 .readings > div {
-  padding-left: clamp(5px, 1vw, 20px);
+  min-width: 0;
+  text-align: center;
+}
+.readings .small {
+  justify-content: center;
 }
 .small {
   font-size: 13px;
@@ -818,6 +864,9 @@ td {
   border-top: 1px solid #ecf0f3;
   font-weight: 550;
 }
+td.emphasis {
+  font-weight: 750;
+}
 td:first-child,
 th:first-child {
   text-align: left;
@@ -918,6 +967,19 @@ dialog small {
 dialog .square {
   float: right;
 }
+@media (min-width: 951px) and (max-width: 1280px) {
+  .metrics .stat {
+    padding-left: 10px;
+  }
+  .metrics .stat-name {
+    font-size: 13px;
+    gap: 5px;
+  }
+  .chart-tabs button svg,
+  .readings .small svg {
+    display: none;
+  }
+}
 @media (max-width: 1150px) {
   .wrap {
     width: 94%;
@@ -964,8 +1026,19 @@ dialog .square {
     grid-template-rows: 1fr;
   }
   .metrics {
+    grid-auto-flow: row;
     grid-template-columns: repeat(3, 1fr);
     row-gap: 22px;
+  }
+  .metrics.with-metabolic {
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+  }
+  .metrics.with-metabolic .stat {
+    grid-column: span 4;
+  }
+  .metrics.with-metabolic .stat:nth-child(n + 4) {
+    grid-column: span 3;
+    padding-left: 8%;
   }
   .stat {
     padding-left: 12%;
@@ -1039,6 +1112,7 @@ dialog .square {
     line-height: 20px;
   }
   .meta,
+  .weight,
   .alt {
     font-size: 12px;
   }
@@ -1118,6 +1192,9 @@ dialog .square {
   .chart-tabs {
     gap: 0;
   }
+  .chart-tabs button svg {
+    display: none;
+  }
   .chart-tabs button {
     font-size: 12px;
     gap: 4px;
@@ -1129,6 +1206,9 @@ dialog .square {
   }
   .graph {
     padding: 45px 23px 37px 52px;
+  }
+  .graph.metabolic {
+    padding-left: 66px;
   }
   .plot {
     font-size: 10px;
@@ -1144,6 +1224,24 @@ dialog .square {
   .readings {
     margin: 0 10px;
     padding: 12px 0;
+  }
+  .with-metabolic .readings {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    row-gap: 7px;
+  }
+  .with-metabolic .readings > div {
+    grid-column: span 3;
+  }
+  .with-metabolic .readings > div:nth-child(n + 5) {
+    grid-column: span 4;
+  }
+  .explorer:not(.enlarged):has(.with-metabolic) {
+    grid-template-rows: 376px 330px;
+  }
+  .explorer.indoor:not(.enlarged):has(.with-metabolic) {
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 473px;
   }
   .readings > div {
     padding: 0;
@@ -1310,12 +1408,6 @@ dialog .square {
   width: 100%;
   cursor: pointer;
 }
-.readings.has-extra {
-  grid-template-columns: 1.35fr repeat(5, 1fr);
-}
-.readings.has-extra > div {
-  min-width: 0;
-}
 .recorded {
   margin-top: 20px;
 }
@@ -1397,9 +1489,6 @@ dialog .square {
   }
   .analysis-tabs button {
     white-space: nowrap;
-  }
-  .readings.has-extra {
-    grid-template-columns: 1.2fr repeat(5, 1fr);
   }
   .readings.has-extra .small svg {
     display: none;
@@ -1516,4 +1605,31 @@ td.ascent {
 }
 td.descent {
   color: #1f8fb8;
+}
+
+.gait-report {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  margin: 12px 0;
+  font-size: 14px;
+}
+.gait-report > div:first-child b,
+.running-key {
+  color: #ac510e;
+}
+.gait-report > div:nth-child(2) b,
+.walking-key {
+  color: #255ec2;
+}
+@media (max-width: 500px) {
+  .metrics.with-metabolic .stat:nth-child(6) svg {
+    display: none;
+  }
+  .analysis-tabs button {
+    font-size: 12px;
+  }
+  .chart-tabs button {
+    padding: 0 4px;
+  }
 }

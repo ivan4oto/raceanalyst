@@ -5,6 +5,7 @@ import {
   CalendarDays,
   CircleHelp,
   Clock3,
+  Flame,
   Gauge,
   Heart,
   Info,
@@ -21,7 +22,7 @@ import { clearActivity, savedActivity, saveActivity } from './activityStorage'
 import { prepareRoute } from './analysis/route'
 import { analyze, type Analysis } from './analysis'
 import { sampleTrack } from './sample'
-import { duration, num, km, pace } from './format'
+import { duration, num, km, pace, metabolicDisplay, type MetabolicDisplay } from './format'
 import { Profile, type Key } from './Profile'
 import { useProfileSelection } from './useProfileSelection'
 import { RouteMap } from './RouteMap'
@@ -31,7 +32,7 @@ import '@fontsource-variable/dm-sans/index.css'
 import '@fontsource-variable/manrope/index.css'
 import './style.css'
 
-function Metrics({ analysis: a }: { analysis: Analysis }) {
+function Metrics({ analysis: a, metabolic }: { analysis: Analysis; metabolic: MetabolicDisplay }) {
   const { route: r, stats: s } = a
   const items = [
     { label: 'Distance', icon: RouteIcon, value: km(r.distance), unit: 'km', color: 'blue' },
@@ -58,13 +59,24 @@ function Metrics({ analysis: a }: { analysis: Analysis }) {
       color: 'purple',
     },
     {
-      label: 'Avg. heart rate',
+      label: s.metabolicWPerKg == null ? 'Avg. heart rate' : 'Avg. HR',
+      title: 'Average heart rate',
       icon: Heart,
       value: num(s.hr ?? r.device?.hr ?? NaN),
       unit: 'bpm',
       color: 'red',
     },
   ]
+  if (s.metabolicWPerKg != null) {
+    items.splice(5, 0, {
+      label: 'Metabolic',
+      title: 'Estimated gross metabolic power',
+      icon: Flame,
+      value: metabolic.value(s.metabolicWPerKg),
+      unit: metabolic.unit,
+      color: 'amber',
+    })
+  }
   if (!r.elevated) {
     const available = a.sensors.filter((s) => s.avg != null)
     for (const slot of [1, 4]) {
@@ -81,9 +93,12 @@ function Metrics({ analysis: a }: { analysis: Analysis }) {
     }
   }
   return (
-    <section className="metrics card" aria-label="Activity totals">
-      {items.map(({ label, icon: Icon, value, unit, color }) => (
-        <div key={label} className="stat">
+    <section
+      className={s.metabolicWPerKg == null ? 'metrics card' : 'metrics card with-metabolic'}
+      aria-label="Activity totals"
+    >
+      {items.map(({ label, icon: Icon, value, unit, color, title }) => (
+        <div key={label} className="stat" title={title}>
           <div className="stat-name">
             <span className={color}>
               <Icon size={17} strokeWidth={2.2} />
@@ -162,6 +177,23 @@ function Help({ close }: { close: () => void }) {
           moving time divided by the total equivalent flat distance.
         </p>
         <p>Altitude is a separate adjustment.</p>
+        <h3>Hybrid metabolic power</h3>
+        <p>
+          We estimate gross metabolic power with RE3 for running and LCDA for walking. Leave body weight
+          blank for watts per kilogram (W/kg) or enter it in kilograms for watts (W). The weight applies
+          only to the open activity and clears on refresh.
+        </p>
+        <p>
+          We estimate gait from moving speed, uphill grade and cadence when available. The switch usually
+          requires 10 seconds of consistent evidence. Slow running and fast walking can be difficult to
+          distinguish. The Metabolic chart marks estimated running in orange and walking in blue.
+        </p>
+        <p>
+          We use GAP’s slopes with local speeds and average power by moving time. The calculation needs
+          timestamps and elevation. It skips stops and speeds above 12 m/s to reduce the effect of GPS
+          jumps. The altitude toggle only affects GAP and pacing comparisons. Watch power is a separate
+          reading.
+        </p>
         <h3>Altitude adjustment</h3>
         <p>
           When enabled, estimated sea-level pace uses a{' '}
@@ -202,6 +234,8 @@ function App() {
   const { name, route } = activity
   const [metric, setMetric] = useState<Key>('elevation')
   const [alt, setAlt] = useState(false)
+  const [weight, setWeight] = useState('')
+  const metabolic = useMemo(() => metabolicDisplay(Number(weight)), [weight])
   const [d, setD] = useState(route.distance * 0.31)
   const [playing, setPlaying] = useState(false)
   const [drag, setDrag] = useState(false)
@@ -296,6 +330,7 @@ function App() {
       setRestoreFailed(false)
       select(null)
       setActivity({ name: track.name, route: next, demo: false, id })
+      setWeight('')
       setMetric(
         next.elevated
           ? 'elevation'
@@ -333,6 +368,7 @@ function App() {
       setRestoreFailed(false)
       select(null)
       setActivity(initial)
+      setWeight('')
       setMetric('elevation')
       setAlt(false)
       setD(initial.route.distance * 0.31)
@@ -451,6 +487,29 @@ function App() {
               </div>
             </div>
             <div className="analysis-controls">
+              {a.stats.metabolicWPerKg != null && (
+                <label
+                  className="weight"
+                  title="Enter your body weight for hybrid metabolic power in watts"
+                >
+                  Body weight
+                  <span>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min="1"
+                      max="999"
+                      step="any"
+                      placeholder="—"
+                      aria-label="Body weight in kilograms"
+                      value={weight}
+                      onChange={(e) => setWeight(e.target.value)}
+                    />
+                    kg
+                  </span>
+                  {weight && !metabolic.mass && <small role="alert">Use 1–999 kg</small>}
+                </label>
+              )}
               <div className="alt">
                 <label>
                   <input
@@ -477,7 +536,7 @@ function App() {
               {route.warnings.join(' ')}
             </div>
           )}
-          <Metrics analysis={a} />
+          <Metrics analysis={a} metabolic={metabolic} />
           <div
             className={
               'explorer ' + (!route.mapped.length ? 'indoor ' : '') + (big ? 'enlarged ' + big : '')
@@ -490,6 +549,7 @@ function App() {
               metricKey={metric}
               setMetric={setMetric}
               analysis={a}
+              metabolic={metabolic}
               d={d}
               seek={seek}
               expanded={big === 'chart'}
@@ -509,7 +569,13 @@ function App() {
               }}
             />
           </div>
-          <AnalysisPanel key={'tabs' + activity.id} analysis={a} go={jump} showSensor={showSensor} />
+          <AnalysisPanel
+            key={'tabs' + activity.id}
+            analysis={a}
+            metabolic={metabolic}
+            go={jump}
+            showSensor={showSensor}
+          />
           <footer>
             Drop a GPX, FIT, TCX or JSON file anywhere. This browser keeps your last imported activity.
           </footer>

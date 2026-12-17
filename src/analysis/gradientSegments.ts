@@ -52,7 +52,12 @@ function consolidate(runs: GradientSegment[], output: GradientSegment[]) {
   if (current) output.push(current)
 }
 
+// All consumers share one slope profile for a fixed section array.
+const profiles = new WeakMap<readonly Section[], GradientSegment[]>()
+
 export function gradientSegments(sections: readonly Section[]): GradientSegment[] {
+  const cached = profiles.get(sections)
+  if (cached) return cached
   const output: GradientSegment[] = []
   let runs: GradientSegment[] = []
   let previous: Section | undefined
@@ -80,5 +85,6 @@ export function gradientSegments(sections: readonly Section[]): GradientSegment[
     previous = section
   }
   consolidate(runs, output)
+  profiles.set(sections, output)
   return output
 }

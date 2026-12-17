@@ -31,6 +31,7 @@ export type Section = {
   rise: number
   grade: number
   altitudeFactor: number
+  metabolic?: { start: number; end: number; walking: boolean; wattsPerKg: number }[]
   terrain: Terrain
   hr?: number
 }
@@ -43,6 +44,7 @@ export type Stats = {
   loss: number
   pace: number
   gap: number
+  metabolicWPerKg?: number
   vam: number
   grade: number
   hr?: number

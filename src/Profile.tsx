@@ -1,6 +1,7 @@
 import { useMemo, type CSSProperties } from 'react'
 import {
   Clock,
+  Flame,
   Gauge,
   MousePointer2,
   X,
@@ -18,7 +19,7 @@ import type { useProfileSelection } from './useProfileSelection'
 import { sensorRange } from './analysis/sensors'
 import { aggregate } from './analysis/sections'
 import { atDistance } from './analysis/route'
-import { duration, km, num, pace } from './format'
+import { duration, km, num, pace, type MetabolicDisplay } from './format'
 import { sensorDisplay, sensorText, sensorValue } from './sensorDisplay'
 import type { Sensor } from './analysis/device'
 
@@ -26,6 +27,7 @@ const metrics = [
   { key: 'elevation', name: 'Elevation', icon: Mountain, color: '#009e73', unit: 'm' },
   { key: 'pace', name: 'Pace', icon: Timer, color: '#3679f6', unit: '/km' },
   { key: 'vam', name: 'VAM', icon: TrendingUp, color: '#8856dc', unit: 'm/h' },
+  { key: 'metabolic', name: 'Metabolic', icon: Flame, color: '#d66b19', unit: 'W/kg' },
   { key: 'hr', name: 'Heart rate', icon: Heart, color: '#f25a70', unit: 'bpm' },
 ] as const
 const gapReading = { name: 'GAP', icon: Gauge, color: '#7655c8', unit: '/km' }
@@ -59,6 +61,7 @@ function reading(a: Analysis, d: number) {
     elevation: p.z,
     pace: s.pace,
     gap: s.gap,
+    metabolic: s.metabolicWPerKg ?? NaN,
     vam: s.vam,
     hr: raw.hr ?? NaN,
     part: p.part,
@@ -66,7 +69,7 @@ function reading(a: Analysis, d: number) {
   }
 }
 
-function graph(a: Analysis, key: Key) {
+function graph(a: Analysis, key: Key, mass?: number) {
   const { distance, points } = a.route
   const n = Math.min(
     isSensor(key) ? a.route.samples.reduce((sum, part) => sum + part.length, 0) : points.length,
@@ -77,7 +80,7 @@ function graph(a: Analysis, key: Key) {
     const s = reading(a, d)
     return {
       x: d / distance,
-      value: isSensor(key) ? sensorValue(key, s.raw[key]) : s[key],
+      value: isSensor(key) ? sensorValue(key, s.raw[key]) : s[key] * (mass ?? 1),
       part: s.part,
     }
   })
@@ -85,8 +88,9 @@ function graph(a: Analysis, key: Key) {
   if (!values.length) return null
   const min = Math.min(...values),
     max = Math.max(...values)
-  const margin = Math.max(2, (max - min) * 0.05)
-  const step = Math.max(1, niceStep(max - min + margin * 2, 4.7))
+  const resolution = key === 'metabolic' && !mass ? 0.1 : 1
+  const margin = Math.max(2 * resolution, (max - min) * 0.05)
+  const step = Math.max(resolution, niceStep(max - min + margin * 2, 4.7))
   const low = Math.floor((min - margin * 0.3) / step) * step
   const high = Math.ceil((max + margin) / step) * step
   const y = (v: number) => (key === 'pace' ? (v - low) / (high - low) : (high - v) / (high - low))
@@ -120,6 +124,7 @@ type Props = {
   metricKey: Key
   setMetric: (k: Key) => void
   analysis: Analysis
+  metabolic: MetabolicDisplay
   d: number
   seek: (d: number) => void
   expanded: boolean
@@ -128,6 +133,7 @@ type Props = {
 export function Profile({
   selection,
   analysis: a,
+  metabolic,
   d,
   seek,
   expanded,
@@ -141,11 +147,18 @@ export function Profile({
     elevation: route.elevated,
     pace: route.timed,
     gap: route.timed && route.elevated,
+    metabolic: a.stats.metabolicWPerKg != null,
     vam: route.timed && route.elevated,
     hr: route.points.some((p) => p.hr),
   }
   const metric = extra ? sensorDisplay[extra] : metrics.find((m) => m.key === key)!
-  const plot = useMemo(() => graph(a, key), [a, key])
+  const mass = key === 'metabolic' ? metabolic.mass : undefined
+  const plot = useMemo(() => graph(a, key, mass), [a, key, mass])
+  const tickLabel = (v: number) => {
+    if (key === 'pace') return pace(v)
+    if (key === 'metabolic') return Number(v.toFixed(2)) + ' ' + metabolic.unit
+    return num(v) + (key === 'elevation' ? ' m' : '')
+  }
   const s = reading(a, d)
   const x = (d / route.distance) * 100
   const ExtraIcon = extra ? sensorDisplay[extra].icon : Activity
@@ -156,6 +169,7 @@ export function Profile({
   const readings: (Key | 'gap' | 'elapsed')[] = sensorReading
     ? [sensorReading, 'elapsed', 'elevation', 'pace', 'gap', 'hr']
     : ['elapsed', 'elevation', 'pace', 'gap', 'vam', 'hr']
+  if (available.metabolic) readings.splice(readings.indexOf('gap') + 1, 0, 'metabolic')
   const spare = remaining.filter((s) => s.key !== 'cadence')
   for (const [i, k] of readings.entries()) {
     if (k !== 'elapsed' && !isSensor(k) && !available[k] && spare.length)
@@ -170,6 +184,7 @@ export function Profile({
       elevation: sensorRange(route, 'z', start, end).avg ?? NaN,
       pace: stats.pace,
       gap: stats.gap,
+      metabolic: stats.metabolicWPerKg ?? NaN,
       vam: stats.vam,
       hr: sensorRange(route, 'hr', start, end).avg ?? NaN,
     }
@@ -186,7 +201,11 @@ export function Profile({
   const marker = range?.start ?? anchor
   return (
     <section
-      className={'card profile' + (a.sensors.length ? ' with-sensors' : '')}
+      className={
+        'card profile' +
+        (a.sensors.length ? ' with-sensors' : '') +
+        (available.metabolic ? ' with-metabolic' : '')
+      }
       aria-label="Activity profile"
       style={{ '--metric': metric.color } as CSSProperties}
     >
@@ -198,7 +217,13 @@ export function Profile({
               disabled={!available[k]}
               aria-pressed={key === k}
               onClick={() => set(k)}
-              title={!available[k] ? name + ' data unavailable' : name}
+              title={
+                !available[k]
+                  ? name + ' data unavailable'
+                  : k === 'metabolic'
+                    ? 'hybrid metabolic power'
+                    : name
+              }
               style={{ '--tab': color } as CSSProperties}
             >
               <Icon size={17} />
@@ -236,7 +261,7 @@ export function Profile({
         </button>
       </div>
       {plot && (isSensor(key) || available[key]) ? (
-        <div className="graph">
+        <div className={key === 'metabolic' ? 'graph metabolic' : 'graph'}>
           <div
             className="plot"
             {...handlers}
@@ -266,9 +291,7 @@ export function Profile({
           >
             {plot.ticks.map((v) => (
               <div key={v} className="gridline" style={{ top: plot.y(v) * 100 + '%' }}>
-                <span>
-                  {key === 'pace' ? pace(v) : num(v)} {key === 'elevation' ? 'm' : ''}
-                </span>
+                <span>{tickLabel(v)}</span>
               </div>
             ))}
             {plot.xs.map((v) => (
@@ -281,6 +304,17 @@ export function Profile({
               </div>
             ))}
             <svg className="path" viewBox="0 0 1000 300" preserveAspectRatio="none" aria-hidden="true">
+              {key === 'metabolic' &&
+                a.gait.spans.map((span) => (
+                  <rect
+                    key={span.start}
+                    x={(1000 * span.start) / route.distance}
+                    width={(1000 * (span.end - span.start)) / route.distance}
+                    y="291"
+                    height="9"
+                    fill={span.walking ? '#3679f6' : metric.color}
+                  />
+                ))}
               <defs>
                 <linearGradient id="wash" x1="0" x2="0" y1="0" y2="1">
                   <stop
@@ -349,7 +383,15 @@ export function Profile({
           <span>Start at {km(anchor)} km · Choose an endpoint</span>
         ) : (
           <>
-            <MousePointer2 size={13} /> Drag or select two points for segment averages
+            <MousePointer2 size={13} />{' '}
+            {key === 'metabolic' ? (
+              <>
+                <b className="running-key">Run</b>
+                <b className="walking-key">Walk</b> · Drag for averages
+              </>
+            ) : (
+              'Drag or select two points for segment averages'
+            )}
           </>
         )}
         {marker !== null && (
@@ -381,16 +423,18 @@ export function Profile({
                 : '—'
               : !available[k]
                 ? '—'
-                : k === 'pace' || k === 'gap'
-                  ? pace(values[k])
-                  : (k === 'vam' && values[k] > 0.5 ? '+' : '') + num(values[k])
+                : k === 'metabolic'
+                  ? metabolic.value(values.metabolic)
+                  : k === 'pace' || k === 'gap'
+                    ? pace(values[k])
+                    : (k === 'vam' && values[k] > 0.5 ? '+' : '') + num(values[k])
           return (
             <div key={k}>
-              <div className="small" title={name}>
+              <div className="small" title={k === 'metabolic' ? 'hybrid metabolic power' : name}>
                 <Icon color={color} size={16} />
                 <span className="sensor-title">{name}</span>
               </div>
-              <strong>{value}</strong> <span>{unit}</span>
+              <strong>{value}</strong> <span>{k === 'metabolic' ? metabolic.unit : unit}</span>
             </div>
           )
         })}

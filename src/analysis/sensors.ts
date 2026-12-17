@@ -113,6 +113,7 @@ export function recordedLaps(route: Route, sections: Section[]) {
       seconds,
       distance,
       pace: distance ? (seconds * 1000) / distance : 0,
+      metabolicWPerKg: stats.metabolicWPerKg,
       hr: lap.hr ?? stats.hr,
       cadence: lap.cadence ?? sensorRange(route, 'cadence', start, end).avg,
       power: lap.power ?? sensorRange(route, 'power', start, end).avg,

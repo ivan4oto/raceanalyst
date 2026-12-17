@@ -56,6 +56,7 @@ All analysis code lives under `src/analysis`. The inputs use metres, seconds, de
 | `route.ts`     | Filter isolated GPS jumps, smooth dense locations, interpolate missing readings, preserve track breaks, and resample each track segment at intervals up to 20 m. Median and triangular filters reduce elevation noise.                                          |
 | `stops.ts`     | Detect stationary clusters lasting at least 45 seconds. The bounding diagonal is at most 20 m and net displacement at most 10 m. Trim entry and exit around the time-weighted centre. A pause supported by only two readings needs displacement of at most 3 m. |
 | `gap.ts`       | Create the GAP calculator and provide the optional altitude correction.                                                                                                                                                                                         |
+| `re3.ts`, `metabolic.ts` | Infer gait and estimate gross metabolic power with RE3 and LCDA. |
 | `gapShared.ts` | Define the calculator interface, grade bounds and altitude-adjusted section timing.                                                                                                                                                                             |
 | `gradientSegments.ts` | Group smoothed local grades into steady slopes within each kilometre and track part.                                                                                                                                                                     |
 | `customGap.ts` | Calculate equivalent flat distance for each slope and combine it with moving time.                                                                                                                                                                              |
@@ -81,6 +82,34 @@ For each resulting slope, multiply the distance in the requested range by the co
 `GAP = 1000 × moving seconds / Σ(distance × C(grade))`
 
 For example, 300 m at 10% followed by 700 m at 30% contributes `300 × C(0.10) + 700 × C(0.30)` equivalent flat metres. The same slopes are used for the whole route, splits, laps, chart windows and terrain comparisons. Only the overlapping distance and time count in each range. Optional altitude correction scales each sample's moving time before summation.
+
+## Hybrid metabolic power
+
+Select **Metabolic** on the chart to see estimated gross metabolic power over the same local 120 m window as pace. Select **Metabolic** under Performance analysis to compare halves and kilometre splits. The activity totals, selected segments, terrain groups, climbs, descents and laps also show the hybrid estimate. The chart marks running in orange and walking in blue. Entering body weight also enables estimated gross energy in kcal for the included moving intervals (joules divided by 4,184). Watch power, GAP, altitude adjustment and the pacing verdict remain independent.
+
+Leave **Body weight** blank to see W/kg. Enter the runner's mass in kilograms to see watts. The weight stays in memory for the open activity and clears on refresh, import or **Clear activity**.
+
+The corrected Running Energy Expenditure Estimation (RE3, 2026) equation uses moving speed `v` in m/s, signed grade `G` as a decimal (0.10 for a 10% climb) and mass `m` in kg.
+
+```text
+F(G) = 1 − 1.133^(1 − 1.056^(100G + 43))
+P_met = m × (4.43 + 1.51v + 0.37v² + 30.43vG × F(G))
+```
+
+For walking, the LCDA equation uses grade in percentage points `g = 100G`. A 10% incline uses `g = 10`.
+
+```text
+F(g) = 1 − 1.05^(1 − 1.1^(g + 32))
+P_met = m × (1.44 + 1.94v^0.43 + 0.24v⁴ + 0.34vg × F(g))
+```
+
+Both equations use the mean grade of each consolidated GAP slope, before GAP’s grade cap, and the actual moving speed of each local section. Sections spanning a kilometre boundary use the corresponding slope on each side. Gait is estimated once for the route so a selection preserves the surrounding gait decisions.
+
+Gait detection is an app heuristic. On level ground and descents, the initial walking threshold is 2 m/s. Uphill, subtract 0.3 m/s per 10 percentage points of grade. When cadence is available, add `(145 − steps per minute) / 60` m/s, limited to ±0.3 m/s. The threshold has a 1 m/s minimum. Each track part starts in walking mode below this threshold and running mode otherwise. Invalid intervals reset detection. Switching requires 10 consecutive seconds more than 0.1 m/s beyond the threshold, backdated to the start of the change. Speeds of 2.5 m/s or higher switch immediately to running to avoid extrapolating the walking model’s fourth-power term. Fast hiking and slow running can be misclassified.
+
+For example, running at 3 m/s on level ground gives 12.29 W/kg, or 860.3 W at 70 kg. The app evaluates each smoothed track section before averaging. Each section contributes its W/kg multiplied by the moving seconds inside the requested range. Dividing by the included seconds gives the mean W/kg. Mass scales this mean before rounding.
+
+Hybrid power needs elevation and timestamps. The app excludes detected stops, zero-time intervals and speeds above 12 m/s. This speed threshold reduces the effect of GPS jumps on the speed terms. A range with no valid sections has no estimate.
 
 ## Models and limits
 

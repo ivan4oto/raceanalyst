@@ -2,7 +2,7 @@ import { ChartSpline } from 'lucide-react'
 import type { Analysis } from './analysis'
 import type { Sensor } from './analysis/device'
 import { sensorDisplay, sensorText } from './sensorDisplay'
-import { duration, km, num, pace } from './format'
+import { duration, km, num, pace, type MetabolicDisplay } from './format'
 
 export function DeviceReport({ a, showSensor }: { a: Analysis; showSensor: (key: Sensor) => void }) {
   const device = a.route.device
@@ -83,7 +83,15 @@ export function DeviceReport({ a, showSensor }: { a: Analysis; showSensor: (key:
   )
 }
 
-export function LapTable({ a, go }: { a: Analysis; go: (d: number) => void }) {
+export function LapTable({
+  a,
+  go,
+  metabolic,
+}: {
+  a: Analysis
+  go: (d: number) => void
+  metabolic: MetabolicDisplay
+}) {
   const cols = (['hr', 'cadence', 'power', 'calories'] as const).filter((key) =>
     a.laps.some((l) => l[key] != null),
   )
@@ -102,6 +110,7 @@ export function LapTable({ a, go }: { a: Analysis; go: (d: number) => void }) {
               <th>Distance</th>
               <th>Time</th>
               <th>Pace /km</th>
+              {a.stats.metabolicWPerKg != null && <th>{metabolic.column}</th>}
               {cols.map((k) => (
                 <th key={k}>
                   {{ hr: 'Avg HR', cadence: 'Cadence', power: 'Power', calories: 'Energy' }[k]}
@@ -118,6 +127,7 @@ export function LapTable({ a, go }: { a: Analysis; go: (d: number) => void }) {
                 <td>{km(l.distance)} km</td>
                 <td>{l.seconds ? duration(l.seconds) : '—'}</td>
                 <td>{pace(l.pace)}</td>
+                {a.stats.metabolicWPerKg != null && <td>{metabolic.value(l.metabolicWPerKg)}</td>}
                 {cols.map((k) => (
                   <td key={k}>
                     {l[k] == null

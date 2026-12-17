@@ -5,6 +5,7 @@ import { memo, useState, type ReactNode } from 'react'
 import {
   Activity,
   Flag,
+  Flame,
   ArrowDownRight,
   ArrowUpRight,
   ChartNoAxesCombined,
@@ -16,7 +17,7 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import type { Analysis } from './analysis'
-import { duration, num, km, pace, pct, delta } from './format'
+import { duration, num, km, pace, pct, delta, type MetabolicDisplay } from './format'
 
 type Sort = { key: unknown; col: number; desc: boolean } | null
 
@@ -40,7 +41,10 @@ function useSort<T>(rows: T[], cols: ((row: T) => number | null | undefined)[], 
     })
   }
   const th = (col: number, label: ReactNode) => (
-    <th aria-sort={active?.col === col ? (active.desc ? 'descending' : 'ascending') : undefined}>
+    <th
+      key={col}
+      aria-sort={active?.col === col ? (active.desc ? 'descending' : 'ascending') : undefined}
+    >
       <button
         className="sort"
         onClick={() =>
@@ -55,7 +59,7 @@ function useSort<T>(rows: T[], cols: ((row: T) => number | null | undefined)[], 
   return { order, th }
 }
 
-function Summary({ a }: { a: Analysis }) {
+function Summary({ a, metabolic }: { a: Analysis; metabolic: MetabolicDisplay }) {
   const { summary: s, route: r } = a
   const adjusted = r.elevated ? 'grade-adjusted ' : ''
   const metric = r.elevated ? 'gap' : 'pace'
@@ -143,6 +147,7 @@ function Summary({ a }: { a: Analysis }) {
               <th>Distance</th>
               <th>Pace</th>
               {r.elevated && <th>GAP</th>}
+              {a.stats.metabolicWPerKg != null && <th>{metabolic.column}</th>}
               <th>{r.elevated ? '2nd half' : 'Time'}</th>
               {r.elevated && <th>Last third</th>}
             </tr>
@@ -160,6 +165,9 @@ function Summary({ a }: { a: Analysis }) {
                       <td>{km(total.distance)} km</td>
                       <td>{pace(total.pace)}</td>
                       <td>{pace(total.gap)}</td>
+                      {a.stats.metabolicWPerKg != null && (
+                        <td>{metabolic.value(total.metabolicWPerKg)}</td>
+                      )}
                       <td
                         className={
                           change == null || !r.timed ? '' : change > 0.005 ? 'slower' : 'faster'
@@ -205,23 +213,31 @@ function Summary({ a }: { a: Analysis }) {
 const tabs = [
   { title: 'Summary', icon: ChartNoAxesCombined },
   { title: 'GAP', icon: Gauge },
+  { title: 'Metabolic', icon: Flame },
   { title: 'Climbs', icon: TrendingUp },
   { title: 'Descents', icon: TrendingDown },
   { title: 'Stops', icon: CirclePause },
 ]
 export const AnalysisPanel = memo(function AnalysisPanel({
   analysis: a,
+  metabolic,
   go,
   showSensor,
 }: {
   showSensor: (key: Sensor) => void
   analysis: Analysis
+  metabolic: MetabolicDisplay
   go: (start: number, end?: number) => void
 }) {
-  const [tab, setTab] = useState(0)
+  const [tab, setTab] = useState('Summary')
   const { route: r } = a
-  const hills = tab === 2 ? a.climbs : a.descents
-  const count = [null, null, a.climbs.length, a.descents.length, r.stops.length, a.laps.length]
+  const hills = tab === 'Climbs' ? a.climbs : a.descents
+  const count: Record<string, number> = {
+    Climbs: a.climbs.length,
+    Descents: a.descents.length,
+    Stops: r.stops.length,
+    Laps: a.laps.length,
+  }
   const views = a.laps.length ? [...tabs, { title: 'Laps', icon: Flag }] : tabs
   const channels = a.sensors.filter((s) => s.key === 'power' || s.key === 'cadence')
   const channelAvg = (start: number, end: number) =>
@@ -240,6 +256,7 @@ export const AnalysisPanel = memo(function AnalysisPanel({
       (s) => s.seconds,
       (s) => s.pace,
       (s) => s.gap,
+      (s) => s.metabolicWPerKg,
       (s) => s.hr,
       ...sensorCols,
     ],
@@ -253,6 +270,7 @@ export const AnalysisPanel = memo(function AnalysisPanel({
       (s) => Math.abs(s.gain - s.loss),
       (s) => s.grade,
       (s) => s.pace,
+      (s) => s.metabolicWPerKg,
       (s) => s.hr,
       ...sensorCols,
       (s) => Math.abs(s.vam),
@@ -269,24 +287,80 @@ export const AnalysisPanel = memo(function AnalysisPanel({
     <section className="analysis">
       <h2>Performance analysis</h2>
       <div className="analysis-tabs" role="group" aria-label="Analysis type">
-        {views.map(({ title, icon: Icon }, i) => (
-          <button key={title} aria-pressed={i === tab} onClick={() => setTab(i)}>
+        {views.map(({ title, icon: Icon }) => (
+          <button key={title} aria-pressed={title === tab} onClick={() => setTab(title)}>
             <Icon size={18} />
             {title}
-            {count[i] != null && <span>{count[i]}</span>}
+            {count[title] != null && <span>{count[title]}</span>}
           </button>
         ))}
       </div>
-      {tab === 0 && (
+      {tab === 'Summary' && (
         <>
-          <Summary a={a} />
+          <Summary a={a} metabolic={metabolic} />
           <DeviceReport a={a} showSensor={showSensor} />
         </>
       )}
-      {tab > 0 && (
+      {tab !== 'Summary' && (
         <div className="card detail">
-          {tab === 5 && <LapTable a={a} go={go} />}
-          {tab === 1 && (
+          {tab === 'Laps' && <LapTable a={a} metabolic={metabolic} go={go} />}
+          {tab === 'Metabolic' && (
+            <>
+              <h3>Hybrid metabolic power</h3>
+              {a.stats.metabolicWPerKg == null ? (
+                <p>Metabolic power requires elevation, timestamps and valid moving speeds.</p>
+              ) : (
+                <>
+                  <p>
+                    Estimated gross metabolic power averaged{' '}
+                    <b>{metabolic.format(a.stats.metabolicWPerKg)}</b>.
+                    {a.summary.first.metabolicWPerKg != null &&
+                      a.summary.second.metabolicWPerKg != null && (
+                        <>
+                          {' '}
+                          You averaged <b>{metabolic.format(a.summary.first.metabolicWPerKg)}</b> in the
+                          first half and <b>{metabolic.format(a.summary.second.metabolicWPerKg)}</b> in
+                          the second.
+                        </>
+                      )}
+                  </p>
+                  <div className="gait-report">
+                    {(
+                      [
+                        ['Running', a.gait.run],
+                        ['Walking', a.gait.walk],
+                      ] as const
+                    ).map(([label, group]) => (
+                      <div key={label}>
+                        <b>{label}</b> {duration(group.seconds)} · {km(group.distance)} km ·{' '}
+                        {metabolic.format(group.joulesPerKg / group.seconds)}
+                      </div>
+                    ))}
+                    {metabolic.mass && (
+                      <div>
+                        Estimated energy{' '}
+                        <b>
+                          {num(
+                            ((a.gait.run.joulesPerKg + a.gait.walk.joulesPerKg) * metabolic.mass) / 4184,
+                          )}{' '}
+                          kcal
+                        </b>
+                      </div>
+                    )}
+                  </div>
+                  <small>
+                    Estimated gait selects RE3 for running and LCDA for walking.{' '}
+                    {metabolic.mass
+                      ? 'Based on a body weight of ' + metabolic.mass + ' kg.'
+                      : 'Enter body weight above to see watts.'}
+                    {a.sections.some((s) => !s.metabolic) &&
+                      ' Intervals with no moving time or speeds above 12 m/s were excluded.'}
+                  </small>
+                </>
+              )}
+            </>
+          )}
+          {tab === 'GAP' && (
             <>
               <h3>Grade-adjusted pace</h3>
               <p>
@@ -308,53 +382,61 @@ export const AnalysisPanel = memo(function AnalysisPanel({
                   </small>
                 </>
               )}
-              <div className="scroll">
-                <table>
-                  <thead>
-                    <tr>
-                      {splitSort.th(0, 'Split')}
-                      {splitSort.th(1, 'Distance')}
-                      {splitSort.th(2, 'Ascent')}
-                      {splitSort.th(3, 'Descent')}
-                      {splitSort.th(4, 'Time')}
-                      {splitSort.th(5, 'Pace /km')}
-                      {splitSort.th(6, 'GAP /km')}
-                      {splitSort.th(7, 'Avg HR')}
-                      {sensorLabels.map((l, i) => splitSort.th(8 + i, l))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {splitSort.order.map(({ row: s, index: i }) => (
-                      <tr key={i}>
-                        <td>
-                          <button onClick={() => go((s.start + s.end) / 2)}>Km {i + 1}</button>
-                        </td>
-                        <td>{km(s.distance)} km</td>
-                        <td className={r.elevated && s.gain > s.loss ? 'ascent' : ''}>
-                          {r.elevated ? num(s.gain) + ' m' : '—'}
-                        </td>
-                        <td className={r.elevated && s.loss > s.gain ? 'descent' : ''}>
-                          {r.elevated ? num(s.loss) + ' m' : '—'}
-                        </td>
-                        <td>{r.timed ? duration(s.seconds) : '—'}</td>
-                        <td>{pace(s.pace)}</td>
-                        <td>
-                          <b>{r.elevated ? pace(s.gap) : '—'}</b>
-                        </td>
-                        <td>{s.hr ? num(s.hr) + ' bpm' : '—'}</td>
-                        {sensorRow(s.start, s.end)}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
             </>
           )}
-          {(tab === 2 || tab === 3) && (
+          {(tab === 'GAP' || tab === 'Metabolic') && (
+            <div className="scroll">
+              <table>
+                <thead>
+                  <tr>
+                    {splitSort.th(0, 'Split')}
+                    {tab === 'Metabolic' && splitSort.th(7, metabolic.column)}
+                    {splitSort.th(1, 'Distance')}
+                    {splitSort.th(2, 'Ascent')}
+                    {splitSort.th(3, 'Descent')}
+                    {splitSort.th(4, 'Time')}
+                    {splitSort.th(5, 'Pace /km')}
+                    {splitSort.th(6, 'GAP /km')}
+                    {tab === 'GAP' && splitSort.th(7, metabolic.column)}
+                    {splitSort.th(8, 'Avg HR')}
+                    {sensorLabels.map((l, i) => splitSort.th(9 + i, l))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {splitSort.order.map(({ row: s, index: i }) => (
+                    <tr key={i}>
+                      <td>
+                        <button onClick={() => go((s.start + s.end) / 2)}>Km {i + 1}</button>
+                      </td>
+                      {tab === 'Metabolic' && (
+                        <td className="emphasis">{metabolic.value(s.metabolicWPerKg)}</td>
+                      )}
+                      <td>{km(s.distance)} km</td>
+                      <td className={r.elevated && s.gain > s.loss ? 'ascent' : ''}>
+                        {r.elevated ? num(s.gain) + ' m' : '—'}
+                      </td>
+                      <td className={r.elevated && s.loss > s.gain ? 'descent' : ''}>
+                        {r.elevated ? num(s.loss) + ' m' : '—'}
+                      </td>
+                      <td>{r.timed ? duration(s.seconds) : '—'}</td>
+                      <td>{pace(s.pace)}</td>
+                      <td className={tab === 'GAP' ? 'emphasis' : ''}>
+                        {r.elevated ? pace(s.gap) : '—'}
+                      </td>
+                      {tab === 'GAP' && <td>{metabolic.value(s.metabolicWPerKg)}</td>}
+                      <td>{s.hr ? num(s.hr) + ' bpm' : '—'}</td>
+                      {sensorRow(s.start, s.end)}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {(tab === 'Climbs' || tab === 'Descents') && (
             <>
               <h3>
                 <Mountain size={19} />
-                {tab === 2 ? 'Climbing' : 'Descending'} performance
+                {tab === 'Climbs' ? 'Climbing' : 'Descending'} performance
               </h3>
               <p>
                 {!r.elevated
@@ -369,16 +451,17 @@ export const AnalysisPanel = memo(function AnalysisPanel({
                       <tr>
                         {hillSort.th(0, 'Segment (km)')}
                         {hillSort.th(1, 'Distance')}
-                        {hillSort.th(2, tab === 2 ? 'Gain' : 'Loss')}
+                        {hillSort.th(2, tab === 'Climbs' ? 'Gain' : 'Loss')}
                         {hillSort.th(3, 'Grade')}
                         {hillSort.th(4, 'Pace /km')}
-                        {hillSort.th(5, 'Avg HR')}
-                        {sensorLabels.map((l, i) => hillSort.th(6 + i, l))}
+                        {hillSort.th(5, metabolic.column)}
+                        {hillSort.th(6, 'Avg HR')}
+                        {sensorLabels.map((l, i) => hillSort.th(7 + i, l))}
                         {hillSort.th(
-                          6 + channels.length,
-                          'Avg ' + (tab === 2 ? 'VAM' : 'descent') + ' (m/h)',
+                          7 + channels.length,
+                          'Avg ' + (tab === 'Climbs' ? 'VAM' : 'descent') + ' (m/h)',
                         )}
-                        {hillSort.th(7 + channels.length, 'Vertical speed')}
+                        {hillSort.th(8 + channels.length, 'Vertical speed')}
                       </tr>
                     </thead>
                     <tbody>
@@ -396,6 +479,7 @@ export const AnalysisPanel = memo(function AnalysisPanel({
                             {pct(s.grade)}
                           </td>
                           <td>{pace(s.pace)}</td>
+                          <td>{metabolic.value(s.metabolicWPerKg)}</td>
                           <td>{s.hr ? num(s.hr) + ' bpm' : '—'}</td>
                           {sensorRow(s.start, s.end)}
                           <td>
@@ -412,7 +496,7 @@ export const AnalysisPanel = memo(function AnalysisPanel({
               )}
             </>
           )}
-          {tab === 4 && (
+          {tab === 'Stops' && (
             <>
               <h3>
                 {!r.timed

@@ -1,4 +1,5 @@
 import { altitudeFactor, createGapCalculator } from './gap'
+import { assignMetabolicPower } from './metabolic'
 import type { Route, Section, Stats, Terrain } from './types'
 
 export function makeSections(route: Route, altitude: boolean) {
@@ -27,6 +28,7 @@ export function makeSections(route: Route, altitude: boolean) {
       })
     }
   }
+  if (route.timed && route.elevated) assignMetabolicPower(sections)
   return sections
 }
 
@@ -36,6 +38,8 @@ export function aggregate(sections: Section[], start: number, end: number, terra
     seconds = 0,
     gain = 0,
     loss = 0,
+    joulesPerKg = 0,
+    metabolicSeconds = 0,
     beats = 0,
     recorded = 0,
     hrMetres = 0,
@@ -56,12 +60,20 @@ export function aggregate(sections: Section[], start: number, end: number, terra
     const len = limit - cursor
     const f = len / s.length
     distance += len
-    seconds += s.seconds * f
+    const weight = s.seconds * f
+    seconds += weight
     gain += Math.max(0, s.rise * f)
     loss += Math.max(0, -s.rise * f)
     calculator.add(s, cursor, limit)
+    if (s.metabolic)
+      for (const piece of s.metabolic) {
+        const overlap = Math.min(limit, piece.end) - Math.max(cursor, piece.start)
+        if (overlap <= 0) continue
+        const time = s.seconds * (overlap / s.length)
+        joulesPerKg += piece.wattsPerKg * time
+        metabolicSeconds += time
+      }
     if (s.hr) {
-      const weight = s.seconds * f
       beats += s.hr * weight
       recorded += weight
       hrMetres += s.hr * len
@@ -77,6 +89,7 @@ export function aggregate(sections: Section[], start: number, end: number, terra
     loss,
     pace: (seconds * 1000) / distance,
     gap: calculator.gap({ distance, gain, loss }),
+    metabolicWPerKg: metabolicSeconds ? joulesPerKg / metabolicSeconds : undefined,
     vam: ((gain - loss) * 3600) / seconds,
     grade: (gain - loss) / distance,
     hr: recorded ? beats / recorded : hrDistance ? hrMetres / hrDistance : undefined,

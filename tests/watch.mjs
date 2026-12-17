@@ -101,6 +101,7 @@ export async function watchChecks(page) {
   await page.locator('.analysis-tabs button').filter({ hasText: 'Laps' }).click()
   assert.match(await text('.detail'), /172 spm/)
   assert.match(await text('.detail'), /240 W/)
+  assert.match(await text('.detail'), /Metabolic \(W\/kg\)/)
   await page.getByRole('button', { name: 'Lap 2' }).click()
   assert.equal(await text('.tag'), '1.50 km')
   const transfer = await page.evaluateHandle((data) => {
