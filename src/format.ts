@@ -1,0 +1,17 @@
+export const num = (n: number) => (Number.isFinite(n) ? Math.round(n).toLocaleString('en-US') : '—')
+export const km = (d: number) => (d / 1000).toFixed(2)
+const pad = (n: number) => String(n).padStart(2, '0')
+export function duration(seconds: number) {
+  const n = Math.round(seconds)
+  if (!Number.isFinite(n)) return '—'
+  return (
+    (n >= 3600 ? Math.floor(n / 3600) + ':' + pad(Math.floor(n / 60) % 60) : Math.floor(n / 60)) +
+    ':' +
+    pad(n % 60)
+  )
+}
+export const pace = (s: number) =>
+  s > 0 && Number.isFinite(s) ? Math.floor(Math.round(s) / 60) + ':' + pad(Math.round(s) % 60) : '—'
+export const pct = (f: number) => (Math.abs(f) * 100).toFixed(1) + '%'
+export const delta = (f: number) =>
+  Math.abs(f) < 0.0005 ? 'unchanged' : pct(f) + (f > 0 ? ' slower' : ' faster')
