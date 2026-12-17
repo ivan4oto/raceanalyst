@@ -1,18 +1,10 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  customGap,
-  minettiGap,
-  flatEquivalent,
-  altitudeFactor,
-  runningCost,
-  customCost,
-} from '../src/analysis/gap'
+import { customGap, flatEquivalent, altitudeFactor, customCost } from '../src/analysis/gap'
 import { analyze } from '../src/analysis'
 import { prepareRoute } from '../src/analysis/route'
 import { aggregate } from '../src/analysis/sections'
 import { gradientSegments } from '../src/analysis/gradientSegments'
-import { sampleTrack } from '../src/sample'
 import { pace } from '../src/format'
 
 const close = (actual: number, expected: number) =>
@@ -39,19 +31,14 @@ test('Custom uses the quadratic cost for signed decimal grades', () => {
   close(customCost(0.6), customCost(0.45))
 })
 
-test('fixed Custom and Minetti curves support altitude correction', () => {
+test('the fixed Custom curve supports altitude correction', () => {
   for (const grade of [-0.5, -0.1, 0, 0.1, 0.5]) {
-    close(minettiGap(360, grade), (360 * 3.6) / runningCost(grade))
     close(customGap(360, grade), 360 / customCost(grade))
     close(flatEquivalent(360, grade, 2000), customGap(360, grade) * altitudeFactor(2000))
-    close(
-      flatEquivalent(360, grade, 2000, 'minetti'),
-      ((360 * 3.6) / runningCost(grade)) * altitudeFactor(2000),
-    )
   }
 })
 
-test('a 5:30 kilometre losing 200 m uses the selected formula', () => {
+test('a 5:30 kilometre losing 200 m uses the Custom formula', () => {
   const r = kilometre(
     (d) => 500 - 0.2 * d,
     (d) => 0.33 * d,
@@ -62,7 +49,6 @@ test('a 5:30 kilometre losing 200 m uses the selected formula', () => {
   close(custom.pace, 330)
   close(custom.gap, 330 / 1.0592592)
   assert.equal(pace(custom.gap), '5:12')
-  assert.equal(pace(analyze(r, false, 'minetti').splits[0].gap), '11:00')
 })
 
 test('Custom still accepts a summary profile when individual gradients are unavailable', () => {
@@ -182,7 +168,7 @@ test('small elevation jitter and a single spike do not create extra slopes on le
   close(a.stats.gap, 300)
 })
 
-test('balanced hills use the supplied denominator for Custom and retain the Minetti penalty', () => {
+test('balanced hills use the supplied denominator for Custom', () => {
   for (const grade of [0.01, 0.05, 0.1, 0.2, 0.3, 0.45]) {
     const height = (d: number) => 500 + grade * Math.min(d, 1000 - d)
     const even = kilometre(height, (d) => 0.3 * d)
@@ -198,22 +184,5 @@ test('balanced hills use the supplied denominator for Custom and retain the Mine
     close(s.gap, 300 / (1 + 14.814815 * g ** 2))
     assert.ok(s.gap < s.pace)
     close(analyze(variable, false).stats.gap, s.gap)
-    assert.ok(analyze(even, false, 'minetti').stats.gap > s.pace)
   }
-})
-
-test('custom is the default across totals, splits, terrain and pacing comparisons', () => {
-  const route = prepareRoute(sampleTrack())
-  const custom = analyze(route, false)
-  const minetti = analyze(route, false, 'minetti')
-  assert.equal(custom.formula, 'custom')
-  close(custom.stats.gap, analyze(route, false, 'custom').stats.gap)
-  assert.notEqual(custom.stats.gap, minetti.stats.gap)
-  assert.notEqual(custom.splits[0].gap, minetti.splits[0].gap)
-  assert.notEqual(custom.summary.terrain[0].total.gap, minetti.summary.terrain[0].total.gap)
-  assert.notEqual(custom.summary.halfChange, minetti.summary.halfChange)
-  assert.equal(custom.stats.pace, minetti.stats.pace)
-  assert.equal(custom.climbs[0].vam, minetti.climbs[0].vam)
-  const total = minetti.splits.reduce((sum, s) => sum + s.distance * s.gap, 0)
-  close(minetti.stats.gap, total / route.distance)
 })

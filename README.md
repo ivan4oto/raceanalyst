@@ -55,11 +55,10 @@ All analysis code lives under `src/analysis`. The inputs use metres, seconds, de
 | `gpx.ts`       | Read GPX tracks, route points and common heart-rate extensions by XML local name.                                                                                                                                                                               |
 | `route.ts`     | Filter isolated GPS jumps, smooth dense locations, interpolate missing readings, preserve track breaks, and resample each track segment at intervals up to 20 m. Median and triangular filters reduce elevation noise.                                          |
 | `stops.ts`     | Detect stationary clusters lasting at least 45 seconds. The bounding diagonal is at most 20 m and net displacement at most 10 m. Trim entry and exit around the time-weighted centre. A pause supported by only two readings needs displacement of at most 3 m. |
-| `gap.ts`       | Select the GAP calculator and provide the optional altitude correction.                                                                                                                                                                                         |
+| `gap.ts`       | Create the GAP calculator and provide the optional altitude correction.                                                                                                                                                                                         |
 | `gapShared.ts` | Define the calculator interface, grade bounds and altitude-adjusted section timing.                                                                                                                                                                             |
 | `gradientSegments.ts` | Group smoothed local grades into steady slopes within each kilometre and track part.                                                                                                                                                                     |
 | `customGap.ts` | Calculate equivalent flat distance for each slope and combine it with moving time.                                                                                                                                                                              |
-| `minettiGap.ts` | Compute Minetti running cost and apply the mixed-terrain penalty per route kilometre.                                                                                                                                                                          |
 | `sections.ts`  | Sum partial and whole sections within exact distance limits. Compute splits, gain, loss, signed vertical speed, and time-weighted HR. Untimed tracks use distance weights for available HR.                                                                     |
 | `hills.ts`     | Detect climbs and descents with separate entry points. Require 15 m vertical change, 100 m length and 3% mean grade. An 8 m reversal or 200 m without 2 m of further progress ends an effort. Compare vertical speed over equal-distance halves.                |
 | `summary.ts`   | Compare equal-distance halves with the Theil–Sen slope across ten distance blocks. Compare matching terrain using the smaller distance covered in each half as the weight.                                                                                      |
@@ -67,18 +66,13 @@ All analysis code lives under `src/analysis`. The inputs use metres, seconds, de
 
 A sustained pacing verdict requires agreement beyond 2% between half-to-half pace change and the median pairwise slope scaled to half the route. Terrain comparisons use grades below −3%, within ±3%, and above 3%. Each category needs at least 100 m and 2% of the course in each half. When the shared distance exceeds 15% of the route, the weighted terrain comparison must agree on direction. These thresholds are heuristics. The summary uses moving pace when elevations are unavailable.
 
-## GAP formulas
+## Grade-adjusted pace
 
-The selector above the activity totals starts on **Custom**. Changing it recalculates GAP, kilometre splits, terrain comparisons and pacing trends while preserving the original activity and the altitude setting. The selection stays active for subsequent uploads in the same page.
+GAP uses `GAP = p / C(g)` on a steady grade, where `C(g) = 1 + 2.666667g + 14.814815g²`, `p` is moving pace and `g` is rise divided by horizontal distance, capped at ±0.45. For example, 5:30/km on a 20% descent (`g = −0.20`) gives 5:12/km before altitude adjustment.
 
-- **Custom** uses `GAP = p / C(g)` on a steady grade, where `C(g) = 1 + 2.666667g + 14.814815g²` and `p` is moving pace. For example, 5:30/km on a 20% descent (`g = −0.20`) gives 5:12/km before altitude adjustment.
-- **Minetti** uses the [Minetti et al., 2002](https://doi.org/10.1152/japplphysiol.01177.2001) treadmill curve divided by its level cost of 3.6.
+### Mixed terrain
 
-Both formulas use grade `g` as rise divided by horizontal distance, capped at ±0.45. The comparison chart spans −30% to +30%.
-
-### Custom on mixed terrain
-
-Custom groups successive smoothed samples (up to 20 m each) within each kilometre. A new slope starts when the local grade differs from the current distance-weighted mean by at least 3 percentage points or changes direction. Kilometre boundaries and track breaks always end a slope.
+GAP groups successive smoothed samples (up to 20 m each) within each kilometre. A new slope starts when the local grade differs from the current distance-weighted mean by at least 3 percentage points or changes direction. Kilometre boundaries and track breaks always end a slope.
 
 To reduce the effect of elevation noise, merge runs shorter than 30 m with adjacent runs, favouring the same direction and then the smallest grade difference. A whole track part or partial kilometre shorter than 30 m stays intact. The final pass combines similar neighbours and ignores minor reversals when either slope is below 0.5% in magnitude and the difference is under 3 percentage points. These thresholds are tunable heuristics.
 
@@ -87,14 +81,6 @@ For each resulting slope, multiply the distance in the requested range by the co
 `GAP = 1000 × moving seconds / Σ(distance × C(grade))`
 
 For example, 300 m at 10% followed by 700 m at 30% contributes `300 × C(0.10) + 700 × C(0.30)` equivalent flat metres. The same slopes are used for the whole route, splits, laps, chart windows and terrain comparisons. Only the overlapping distance and time count in each range. Optional altitude correction scales each sample's moving time before summation.
-
-### Minetti on mixed terrain
-
-For each kilometre, including a partial final split, sum `length × (cost − 1)` separately for uphill and downhill sections of up to 20 m. Split each sum in proportion to the vertical metres matched with the opposite direction. For example, 100 m up and 60 m down pairs 60% of the uphill cost with all of the downhill cost.
-
-For split distance `D`, let `P` be the combined matched excess cost (floored at zero) and `R` the remaining excess cost. Multiply split time by `(D + P) / (D + R)`. With one steady grade this reduces to dividing pace by its cost. On equal climbs and descents, the excess cost adds time. This is a rolling-terrain penalty applied only in Minetti mode, so the reported figure is a pace score and can be slower than recorded pace on a loop. It is not a physiological flat-time prediction. Optional altitude correction scales sample times before this calculation.
-
-The whole activity uses the distance-weighted average of the split GAPs. Comparisons restricted to a particular terrain or range use only the selected sections within each kilometre.
 
 ## Models and limits
 

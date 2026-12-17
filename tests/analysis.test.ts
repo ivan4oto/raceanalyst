@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { analyze } from '../src/analysis'
-import { altitudeFactor, flatEquivalent, runningCost } from '../src/analysis/gap'
+import { altitudeFactor, flatEquivalent } from '../src/analysis/gap'
 import { prepareRoute } from '../src/analysis/route'
 import { detectStops } from '../src/analysis/stops'
 import type { Raw } from '../src/analysis/types'
@@ -23,15 +23,12 @@ function run(length: number, secondsPerKm = (i: number) => 300 + 0 * i) {
   })
 }
 
-test('published cost and altitude model', () => {
-  close(runningCost(0), 3.6)
-  close(runningCost(0.1), 5.968214)
+test('altitude model', () => {
   close(flatEquivalent(300, 0), 300)
   assert.ok(flatEquivalent(300, 0.1) < 300)
   assert.ok(flatEquivalent(300, -0.1) > 300)
   close(altitudeFactor(-50), 1)
   close(altitudeFactor(4100), 0.901)
-  close(runningCost(1), runningCost(0.45))
 })
 test('flat pace, heart rate and optional altitude adjustment', () => {
   const r = activity(run(5).map((point) => ({ ...point, hr: 155, ele: 2000 })))

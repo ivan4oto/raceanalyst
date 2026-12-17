@@ -1,6 +1,10 @@
-import { runningCost } from './analysis/gap'
 import { distance } from './analysis/stops'
 import type { Geo, Raw, Track } from './analysis/types'
+
+// Relative energy cost of running at a grade, used to pace the synthetic track.
+function runningCost(grade: number) {
+  return 3.6 + grade * (19.5 + grade * (46.3 + grade * (-43.3 + grade * (-30.4 + grade * 155.4))))
+}
 
 // Synthetic demonstration track in the Chamonix valley. It goes through
 // the same route processing and analysis as an uploaded file.

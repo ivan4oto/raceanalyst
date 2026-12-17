@@ -30,7 +30,23 @@ export function summarize(route: Route, sections: Section[]) {
             weight >= Math.max(100, d * 0.02) && early.gap > 0 && late.gap > 0
               ? late.gap / early.gap - 1
               : undefined
-          return { kind, early, late, change, weight, total: aggregate(sections, 0, d, kind) }
+          const opening = aggregate(sections, 0, d / 3, kind)
+          const closing = aggregate(sections, (2 * d) / 3, d, kind)
+          const thirdChange =
+            Math.min(opening.distance, closing.distance) >= Math.max(100, d * 0.02) &&
+            opening.gap > 0 &&
+            closing.gap > 0
+              ? closing.gap / opening.gap - 1
+              : undefined
+          return {
+            kind,
+            early,
+            late,
+            change,
+            thirdChange,
+            weight,
+            total: aggregate(sections, 0, d, kind),
+          }
         })
         .filter((t) => t.total.distance > 0)
     : []

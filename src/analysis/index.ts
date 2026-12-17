@@ -2,14 +2,12 @@ import { makeSections, aggregate, splits } from './sections'
 import { climbs, descents } from './hills'
 import { recordedLaps, sensorReport } from './sensors'
 import { summarize } from './summary'
-import { DEFAULT_GAP, type GapFormula } from './gap'
 import type { Route } from './types'
 
-export function analyze(route: Route, altitude: boolean, formula: GapFormula = DEFAULT_GAP) {
-  const sections = makeSections(route, altitude && route.elevated, formula)
+export function analyze(route: Route, altitude: boolean) {
+  const sections = makeSections(route, altitude && route.elevated)
   return {
     route,
-    formula,
     sensors: sensorReport(route),
     laps: recordedLaps(route, sections),
     sections,

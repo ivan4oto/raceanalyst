@@ -20,7 +20,6 @@ import { readActivity } from './analysis/import'
 import { clearActivity, savedActivity, saveActivity } from './activityStorage'
 import { prepareRoute } from './analysis/route'
 import { analyze, type Analysis } from './analysis'
-import { DEFAULT_GAP, formulaNames, type GapFormula } from './analysis/gap'
 import { sampleTrack } from './sample'
 import { duration, num, km, pace } from './format'
 import { Profile, type Key } from './Profile'
@@ -137,7 +136,7 @@ function Help({ close }: { close: () => void }) {
         <p>
           Drag across a chart or select two endpoints to see segment averages. With the chart focused,
           use the arrow keys to move and Enter to mark each endpoint. Escape clears the selection. GAP
-          uses the selected formula and altitude setting.
+          uses the altitude setting.
         </p>
         <h3>Watch recordings</h3>
         <p>
@@ -153,23 +152,16 @@ function Help({ close }: { close: () => void }) {
         </p>
         <h3>Grade-adjusted pace (GAP)</h3>
         <p>
-          On a steady grade, Custom calculates GAP as p / (1 + 2.666667g + 14.814815g²). Here p is moving
-          pace and g is the grade as a decimal. A 20% descent has g = −0.20. Minetti uses the{' '}
-          <a target="_blank" rel="noreferrer" href="https://doi.org/10.1152/japplphysiol.01177.2001">
-            published running-cost equation
-          </a>
-          . Compare both curves from −30% to +30% in the GAP tab. Both models cap grades at ±45%.
+          On a steady grade, GAP is calculated as p / (1 + 2.666667g + 14.814815g²). Here p is moving
+          pace and g is the grade as a decimal. A 20% descent has g = −0.20. Grades are capped at ±45%.
         </p>
         <p>
-          Custom splits each kilometre when the slope changes by at least 3 percentage points or reverses
+          GAP splits each kilometre when the slope changes by at least 3 percentage points or reverses
           direction. It merges stretches shorter than 30 m with a neighbour to reduce the effect of
           elevation noise. Each stretch contributes its distance multiplied by its grade cost. GAP is
           moving time divided by the total equivalent flat distance.
         </p>
-        <p>
-          Minetti applies a per-kilometre time penalty for matching ascent and descent. Altitude is a
-          separate adjustment for both formulas.
-        </p>
+        <p>Altitude is a separate adjustment.</p>
         <h3>Altitude adjustment</h3>
         <p>
           When enabled, estimated sea-level pace uses a{' '}
@@ -210,7 +202,6 @@ function App() {
   const { name, route } = activity
   const [metric, setMetric] = useState<Key>('elevation')
   const [alt, setAlt] = useState(false)
-  const [formula, setFormula] = useState<GapFormula>(DEFAULT_GAP)
   const [d, setD] = useState(route.distance * 0.31)
   const [playing, setPlaying] = useState(false)
   const [drag, setDrag] = useState(false)
@@ -223,7 +214,7 @@ function App() {
   const file = useRef<HTMLInputElement>(null)
   const explorer = useRef<HTMLDivElement>(null)
   const request = useRef(0)
-  const a = useMemo(() => analyze(route, alt, formula), [route, alt, formula])
+  const a = useMemo(() => analyze(route, alt), [route, alt])
   const seek = useCallback(
     (v: number) => {
       setPlaying(false)
@@ -460,21 +451,6 @@ function App() {
               </div>
             </div>
             <div className="analysis-controls">
-              <div className="formula-picker" role="group" aria-label="GAP formula">
-                <span>GAP formula</span>
-                <div>
-                  {(Object.keys(formulaNames) as GapFormula[]).map((id) => (
-                    <button
-                      key={id}
-                      aria-pressed={formula === id}
-                      onClick={() => setFormula(id)}
-                      disabled={!route.timed || !route.elevated}
-                    >
-                      {formulaNames[id]}
-                    </button>
-                  ))}
-                </div>
-              </div>
               <div className="alt">
                 <label>
                   <input

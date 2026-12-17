@@ -16,8 +16,6 @@ import {
   TrendingUp,
 } from 'lucide-react'
 import type { Analysis } from './analysis'
-import { formulaNames } from './analysis/gap'
-import { GapCurves } from './GapCurves'
 import { duration, num, km, pace, pct, delta } from './format'
 
 type Sort = { key: unknown; col: number; desc: boolean } | null
@@ -146,11 +144,12 @@ function Summary({ a }: { a: Analysis }) {
               <th>Pace</th>
               {r.elevated && <th>GAP</th>}
               <th>{r.elevated ? '2nd half' : 'Time'}</th>
+              {r.elevated && <th>Last third</th>}
             </tr>
           </thead>
           <tbody>
             {r.elevated
-              ? s.terrain.map(({ kind, total, change }) => {
+              ? s.terrain.map(({ kind, total, change, thirdChange }) => {
                   const Icon =
                     kind === 'Climbing' ? ArrowUpRight : kind === 'Flat' ? MoveRight : ArrowDownRight
                   return (
@@ -168,6 +167,17 @@ function Summary({ a }: { a: Analysis }) {
                       >
                         {change == null || !r.timed ? '—' : delta(change)}
                       </td>
+                      <td
+                        className={
+                          thirdChange == null || !r.timed
+                            ? ''
+                            : thirdChange > 0.005
+                              ? 'slower'
+                              : 'faster'
+                        }
+                      >
+                        {thirdChange == null || !r.timed ? '—' : delta(thirdChange)}
+                      </td>
                     </tr>
                   )
                 })
@@ -182,7 +192,10 @@ function Summary({ a }: { a: Analysis }) {
           </tbody>
         </table>
         {r.elevated && (
-          <small>Second half compares GAP on matching terrain. Flat includes grades within ±3%.</small>
+          <small>
+            Second half compares GAP on matching terrain with the first half; last third compares it with
+            the first third. Flat includes grades within ±3%.
+          </small>
         )}
       </div>
     </div>
@@ -275,9 +288,7 @@ export const AnalysisPanel = memo(function AnalysisPanel({
           {tab === 5 && <LapTable a={a} go={go} />}
           {tab === 1 && (
             <>
-              <h3>
-                Grade-adjusted pace <span className="badge">{formulaNames[a.formula]}</span>
-              </h3>
+              <h3>Grade-adjusted pace</h3>
               <p>
                 {!r.elevated || !r.timed
                   ? 'GAP requires both elevation and timestamps. Showing the available splits.'
@@ -292,11 +303,9 @@ export const AnalysisPanel = memo(function AnalysisPanel({
               {r.elevated && r.timed && (
                 <>
                   <small>
-                    {a.formula === 'custom'
-                      ? 'Custom splits each kilometre where the slope changes and adjusts each stretch separately. Overall GAP uses the full route.'
-                      : 'Within each kilometre, matching ascent and descent add a time penalty. The remaining elevation change uses the Minetti curve.'}
+                    GAP splits each kilometre where the slope changes and adjusts each stretch
+                    separately. Overall GAP uses the full route.
                   </small>
-                  <GapCurves />
                 </>
               )}
               <div className="scroll">

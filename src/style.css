@@ -188,40 +188,13 @@ main[role='status'] {
   border-radius: 100%;
   margin: 0 4px;
 }
-.analysis-controls,
-.formula-picker,
-.formula-picker > div {
+.analysis-controls {
   display: flex;
   align-items: center;
 }
 .analysis-controls {
   flex-shrink: 0;
   gap: 24px;
-}
-.formula-picker {
-  gap: 10px;
-  font-size: 14px;
-  font-weight: 550;
-  color: #435261;
-}
-.formula-picker > div {
-  background: #f2f5f6;
-  border: 1px solid var(--line);
-  border-radius: 11px;
-  padding: 3px;
-}
-.formula-picker button {
-  font-size: 13px;
-  padding: 7px 13px;
-  border-radius: 8px;
-}
-.formula-picker button:hover:not(:disabled) {
-  color: var(--green);
-}
-.formula-picker button[aria-pressed='true'] {
-  background: white;
-  color: var(--green);
-  box-shadow: 0 1px 4px #14281f21;
 }
 @media (max-width: 1030px) {
   .analysis-controls {
@@ -493,10 +466,12 @@ main[role='status'] {
   text-decoration: underline;
 }
 @media (max-width: 610px), (min-width: 951px) and (max-width: 1150px) {
-  .range-length, .readings .small svg {
+  .range-length,
+  .readings .small svg {
     display: none;
   }
-  .range-info, .range-info.active {
+  .range-info,
+  .range-info.active {
     font-size: 11px;
     padding: 0 8px;
     gap: 6px;
@@ -526,7 +501,7 @@ main[role='status'] {
 .readings {
   margin: 0 22px;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(6, minmax(0, 1fr));
   border-top: 1px solid var(--line);
   padding: 16px 0 17px;
 }
@@ -1080,14 +1055,6 @@ dialog .square {
     align-items: center;
     justify-content: space-between;
   }
-  .formula-picker {
-    font-size: 12px;
-    gap: 6px;
-  }
-  .formula-picker button {
-    font-size: 12px;
-    padding: 6px 9px;
-  }
   .alt label {
     gap: 6px;
   }
@@ -1344,7 +1311,7 @@ dialog .square {
   cursor: pointer;
 }
 .readings.has-extra {
-  grid-template-columns: 1.35fr repeat(4, 1fr);
+  grid-template-columns: 1.35fr repeat(5, 1fr);
 }
 .readings.has-extra > div {
   min-width: 0;
@@ -1432,7 +1399,7 @@ dialog .square {
     white-space: nowrap;
   }
   .readings.has-extra {
-    grid-template-columns: 1.2fr repeat(4, 1fr);
+    grid-template-columns: 1.2fr repeat(5, 1fr);
   }
   .readings.has-extra .small svg {
     display: none;
@@ -1523,91 +1490,6 @@ dialog .square {
   }
   .insight img {
     width: min(43%, 180px);
-  }
-}
-.gap-preview summary {
-  color: var(--green);
-  font-weight: 650;
-  cursor: pointer;
-  font-size: 14px;
-}
-.gap-preview {
-  margin-top: 14px;
-}
-.gap-preview summary {
-  width: fit-content;
-}
-.gap-preview p {
-  font-size: 14px;
-}
-.curve-values {
-  display: flex;
-  align-items: center;
-  gap: 10px 24px;
-  flex-wrap: wrap;
-  margin-top: 16px;
-  font-size: 14px;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.curve-values b {
-  color: var(--ink);
-}
-.curve-values > b {
-  min-width: 94px;
-}
-.curve-values i,
-.curve-guide i {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  margin-right: 4px;
-}
-.curve-plot {
-  position: relative;
-  margin: 16px 21px 42px 53px;
-  height: clamp(170px, 20vw, 270px);
-  font-size: 12px;
-  color: var(--muted);
-}
-.curve-plot > * {
-  position: absolute;
-}
-.curve-plot svg,
-.curve-plot input {
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  margin: 0;
-}
-.curve-plot input {
-  opacity: 0;
-  cursor: crosshair;
-}
-.curve-plot:focus-within {
-  outline: 2px solid #3096fa77;
-  outline-offset: 3px;
-}
-.curve-guide {
-  height: 100%;
-  border-left: 1px dashed #516272;
-}
-.curve-guide i {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  box-shadow: 0 0 0 2px white;
-}
-@media (max-width: 650px) {
-  .curve-plot {
-    margin-left: 40px;
-    margin-right: 12px;
-    font-size: 10px;
-  }
-  .curve-values {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    font-size: 12px;
   }
 }
 

@@ -1,5 +1,6 @@
 import { useMemo, type CSSProperties } from 'react'
 import {
+  Clock,
   Gauge,
   MousePointer2,
   X,
@@ -17,7 +18,7 @@ import type { useProfileSelection } from './useProfileSelection'
 import { sensorRange } from './analysis/sensors'
 import { aggregate } from './analysis/sections'
 import { atDistance } from './analysis/route'
-import { km, num, pace } from './format'
+import { duration, km, num, pace } from './format'
 import { sensorDisplay, sensorText, sensorValue } from './sensorDisplay'
 import type { Sensor } from './analysis/device'
 
@@ -28,9 +29,17 @@ const metrics = [
   { key: 'hr', name: 'Heart rate', icon: Heart, color: '#f25a70', unit: 'bpm' },
 ] as const
 const gapReading = { name: 'GAP', icon: Gauge, color: '#7655c8', unit: '/km' }
+const elapsedReading = { name: 'Elapsed', icon: Clock, color: '#5b6b7c', unit: '' }
+
+// Moving time plus every stop passed so far.
+function elapsedAt(a: Analysis, d: number) {
+  const { route } = a
+  const stopped = route.stops.reduce((sum, s) => sum + (s.d <= d ? s.seconds : 0), 0)
+  return atDistance(route.points, d).t + stopped
+}
 type CoreKey = (typeof metrics)[number]['key']
 export type Key = CoreKey | Sensor
-function isSensor(key: Key | 'gap'): key is Sensor {
+function isSensor(key: Key | 'gap' | 'elapsed'): key is Sensor {
   return key in sensorDisplay
 }
 
@@ -45,7 +54,16 @@ function reading(a: Analysis, d: number) {
   const part = a.route.parts.find((group) => group[0].part === p.part)!
   const s = aggregate(a.sections, Math.max(part[0].d, d - 60), Math.min(part.at(-1)!.d, d + 60))
   const raw = a.route.device ? atDistance(a.route.samples[a.route.parts.indexOf(part)], d) : p
-  return { elevation: p.z, pace: s.pace, gap: s.gap, vam: s.vam, hr: raw.hr ?? NaN, part: p.part, raw }
+  return {
+    elapsed: elapsedAt(a, d),
+    elevation: p.z,
+    pace: s.pace,
+    gap: s.gap,
+    vam: s.vam,
+    hr: raw.hr ?? NaN,
+    part: p.part,
+    raw,
+  }
 }
 
 function graph(a: Analysis, key: Key) {
@@ -133,17 +151,22 @@ export function Profile({
   const ExtraIcon = extra ? sensorDisplay[extra].icon : Activity
   const remaining = a.sensors.filter((s) => s.key !== extra)
   const { range, anchor, clear, mark, handlers } = selection
-  const readings: (Key | 'gap')[] = extra
-    ? [extra, 'elevation', 'pace', 'gap', 'hr']
-    : ['elevation', 'pace', 'gap', 'vam', 'hr']
+  // Cadence stays on the chart but is not shown as a reading.
+  const sensorReading = extra && extra !== 'cadence' ? extra : null
+  const readings: (Key | 'gap' | 'elapsed')[] = sensorReading
+    ? [sensorReading, 'elapsed', 'elevation', 'pace', 'gap', 'hr']
+    : ['elapsed', 'elevation', 'pace', 'gap', 'vam', 'hr']
+  const spare = remaining.filter((s) => s.key !== 'cadence')
   for (const [i, k] of readings.entries()) {
-    if (!isSensor(k) && !available[k] && remaining.length) readings[i] = remaining.shift()!.key
+    if (k !== 'elapsed' && !isSensor(k) && !available[k] && spare.length)
+      readings[i] = spare.shift()!.key
   }
   const averages = useMemo(() => {
     if (!range) return null
     const { start, end } = range
     const stats = aggregate(a.sections, start, end)
     return {
+      elapsed: elapsedAt(a, end) - elapsedAt(a, start),
       elevation: sensorRange(route, 'z', start, end).avg ?? NaN,
       pace: stats.pace,
       gap: stats.gap,
@@ -336,7 +359,7 @@ export function Profile({
           </button>
         )}
       </div>
-      <div className={extra ? 'readings has-extra' : 'readings'}>
+      <div className={sensorReading ? 'readings has-extra' : 'readings'}>
         {readings.map((k) => {
           const {
             icon: Icon,
@@ -345,16 +368,22 @@ export function Profile({
             color,
           } = k === 'gap'
             ? gapReading
-            : isSensor(k)
-              ? sensorDisplay[k]
-              : metrics.find((m) => m.key === k)!
+            : k === 'elapsed'
+              ? elapsedReading
+              : isSensor(k)
+                ? sensorDisplay[k]
+                : metrics.find((m) => m.key === k)!
           const value = isSensor(k)
             ? sensorText(k, range ? sensorAverages[k] : s.raw[k])
-            : !available[k]
-              ? '—'
-              : k === 'pace' || k === 'gap'
-                ? pace(values[k])
-                : (k === 'vam' && values[k] > 0.5 ? '+' : '') + num(values[k])
+            : k === 'elapsed'
+              ? route.timed
+                ? duration(values.elapsed)
+                : '—'
+              : !available[k]
+                ? '—'
+                : k === 'pace' || k === 'gap'
+                  ? pace(values[k])
+                  : (k === 'vam' && values[k] > 0.5 ? '+' : '') + num(values[k])
           return (
             <div key={k}>
               <div className="small" title={name}>

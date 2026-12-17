@@ -1,4 +1,3 @@
-import type { GapFormula } from './gap'
 import type { Device, Sensors } from './device'
 export type Geo = { lat: number; lon: number }
 export type Raw = Partial<Geo> &
@@ -31,7 +30,6 @@ export type Section = {
   seconds: number
   rise: number
   grade: number
-  formula: GapFormula
   altitudeFactor: number
   terrain: Terrain
   hr?: number

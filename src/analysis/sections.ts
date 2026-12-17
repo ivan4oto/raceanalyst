@@ -1,7 +1,7 @@
-import { altitudeFactor, createGapCalculator, type GapFormula } from './gap'
+import { altitudeFactor, createGapCalculator } from './gap'
 import type { Route, Section, Stats, Terrain } from './types'
 
-export function makeSections(route: Route, altitude: boolean, formula: GapFormula) {
+export function makeSections(route: Route, altitude: boolean) {
   const sections: Section[] = []
   for (const part of route.parts) {
     for (let i = 1; i < part.length; i++) {
@@ -22,7 +22,6 @@ export function makeSections(route: Route, altitude: boolean, formula: GapFormul
         grade,
         seconds,
         terrain,
-        formula,
         altitudeFactor: altitudeScale,
         hr,
       })
