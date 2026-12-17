@@ -330,8 +330,12 @@ export const AnalysisPanel = memo(function AnalysisPanel({
                           <button onClick={() => go((s.start + s.end) / 2)}>Km {i + 1}</button>
                         </td>
                         <td>{km(s.distance)} km</td>
-                        <td>{r.elevated ? num(s.gain) + ' m' : '—'}</td>
-                        <td>{r.elevated ? num(s.loss) + ' m' : '—'}</td>
+                        <td className={r.elevated && s.gain > s.loss ? 'ascent' : ''}>
+                          {r.elevated ? num(s.gain) + ' m' : '—'}
+                        </td>
+                        <td className={r.elevated && s.loss > s.gain ? 'descent' : ''}>
+                          {r.elevated ? num(s.loss) + ' m' : '—'}
+                        </td>
                         <td>{r.timed ? duration(s.seconds) : '—'}</td>
                         <td>{pace(s.pace)}</td>
                         <td>

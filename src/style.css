@@ -1510,3 +1510,10 @@ th button.sort i {
   width: 0.9em;
   font-style: normal;
 }
+
+td.ascent {
+  color: #e0861f;
+}
+td.descent {
+  color: #1f8fb8;
+}
